@@ -79,7 +79,7 @@ const EXPERTS = [
 ];
 
 // ---------- 상태 ----------
-let supabase = null;
+let supabaseClient = null;
 let user = null;
 let holdings = []; // {symbol,name,market,currency,quantity,avg_price}
 let watchlist = []; // {symbol,name,market}
@@ -122,13 +122,13 @@ function initSupabase() {
   if (!isConfigured()) return;
   if (!window.supabase) return;
   try {
-    supabase = window.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY);
-  } catch (e) { supabase = null; }
+    supabaseClient = window.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY);
+  } catch (e) { supabaseClient = null; }
 }
 
 async function loadSession() {
-  if (!supabase) return;
-  const { data } = await supabase.auth.getSession();
+  if (!supabaseClient) return;
+  const { data } = await supabaseClient.auth.getSession();
   user = data?.session?.user || null;
   renderAuth();
   if (user) {
@@ -141,21 +141,21 @@ async function loadSession() {
 }
 
 async function loadHoldings() {
-  if (!supabase || !user) return;
-  const { data, error } = await supabase.from("holdings").select("*").order("created_at");
+  if (!supabaseClient || !user) return;
+  const { data, error } = await supabaseClient.from("holdings").select("*").order("created_at");
   if (error) { console.warn(error); return; }
   holdings = (data || []).map((r) => ({ symbol: r.symbol, name: r.name, market: r.market, currency: r.currency, quantity: Number(r.quantity), avg_price: Number(r.avg_price) }));
 }
 async function loadWatchlist() {
-  if (!supabase || !user) return;
-  const { data, error } = await supabase.from("watchlist").select("*").order("created_at");
+  if (!supabaseClient || !user) return;
+  const { data, error } = await supabaseClient.from("watchlist").select("*").order("created_at");
   if (error) { console.warn(error); return; }
   watchlist = (data || []).map((r) => ({ symbol: r.symbol, name: r.name, market: r.market }));
 }
 
 async function saveHolding(entry) {
-  if (!supabase || !user) return false;
-  const { error } = await supabase.from("holdings").upsert(
+  if (!supabaseClient || !user) return false;
+  const { error } = await supabaseClient.from("holdings").upsert(
     { user_id: user.id, symbol: entry.symbol, name: entry.name, market: entry.market, currency: entry.currency, quantity: entry.quantity, avg_price: entry.avg_price },
     { onConflict: "user_id,symbol" }
   );
@@ -163,8 +163,8 @@ async function saveHolding(entry) {
   return true;
 }
 async function deleteHolding(symbol) {
-  if (supabase && user) {
-    await supabase.from("holdings").delete().eq("user_id", user.id).eq("symbol", symbol);
+  if (supabaseClient && user) {
+    await supabaseClient.from("holdings").delete().eq("user_id", user.id).eq("symbol", symbol);
   }
 }
 
@@ -381,7 +381,7 @@ function renderWatchlist() {
     chip.textContent = `${w.name || w.symbol} ✕`;
     chip.addEventListener("click", async () => {
       watchlist = watchlist.filter((x) => x.symbol !== w.symbol);
-      if (supabase && user) await supabase.from("watchlist").delete().eq("user_id", user.id).eq("symbol", w.symbol);
+      if (supabaseClient && user) await supabaseClient.from("watchlist").delete().eq("user_id", user.id).eq("symbol", w.symbol);
       renderWatchlist();
     });
     box.appendChild(chip);
@@ -486,17 +486,17 @@ function bindEvents() {
   $("magicBtn").addEventListener("click", async () => {
     const email = $("emailInput").value.trim();
     if (!email) { $("authMsg").textContent = "이메일을 입력해 주세요."; return; }
-    if (!supabase) { $("authMsg").textContent = "Supabase 설정이 안 됐습니다. README 1단계를 먼저 해주세요."; return; }
-    const { error } = await supabase.auth.signInWithOtp({ email, options: { emailRedirectTo: window.location.href } });
+    if (!supabaseClient) { $("authMsg").textContent = "Supabase 설정이 안 됐습니다. README 1단계를 먼저 해주세요."; return; }
+    const { error } = await supabaseClient.auth.signInWithOtp({ email, options: { emailRedirectTo: window.location.href } });
     $("authMsg").textContent = error ? "전송 실패: " + error.message : "로그인 링크를 이메일로 보냈습니다. 메일함을 확인해 주세요.";
   });
   $("googleBtn").addEventListener("click", async () => {
-    if (!supabase) { $("authMsg").textContent = "Supabase 설정이 안 됐습니다. Google 로그인은 Supabase에서 Google 제공자를 켠 뒤에 쓸 수 있습니다."; return; }
-    const { error } = await supabase.auth.signInWithOAuth({ provider: "google", options: { redirectTo: window.location.href } });
+    if (!supabaseClient) { $("authMsg").textContent = "Supabase 설정이 안 됐습니다. Google 로그인은 Supabase에서 Google 제공자를 켠 뒤에 쓸 수 있습니다."; return; }
+    const { error } = await supabaseClient.auth.signInWithOAuth({ provider: "google", options: { redirectTo: window.location.href } });
     if (error) $("authMsg").textContent = "구글 로그인 실패: " + error.message + " — Supabase에서 Google 제공자를 켰는지 확인해 주세요.";
   });
   $("logoutBtn").addEventListener("click", async () => {
-    if (supabase) await supabase.auth.signOut();
+    if (supabaseClient) await supabaseClient.auth.signOut();
     user = null; holdings = []; watchlist = [];
     renderAll();
   });
@@ -537,8 +537,8 @@ function bindEvents() {
   $("clearAllBtn").addEventListener("click", async () => {
     if (!holdings.length) return;
     if (!confirm("보유 종목을 전부 지울까요? 빈 상태 그대로 유지됩니다.")) return;
-    if (supabase && user) {
-      await supabase.from("holdings").delete().eq("user_id", user.id);
+    if (supabaseClient && user) {
+      await supabaseClient.from("holdings").delete().eq("user_id", user.id);
     }
     holdings = [];
     renderAll();
@@ -621,12 +621,12 @@ async function toggleWatch(symbol) {
   const exists = watchlist.find((w) => w.symbol === symbol);
   if (exists) {
     watchlist = watchlist.filter((w) => w.symbol !== symbol);
-    if (supabase && user) await supabase.from("watchlist").delete().eq("user_id", user.id).eq("symbol", symbol);
+    if (supabaseClient && user) await supabaseClient.from("watchlist").delete().eq("user_id", user.id).eq("symbol", symbol);
   } else {
     const item = { symbol: entry.symbol, name: entry.name, market: entry.market };
     watchlist = [...watchlist, item];
-    if (supabase && user) {
-      const { error } = await supabase.from("watchlist").insert({ user_id: user.id, ...item });
+    if (supabaseClient && user) {
+      const { error } = await supabaseClient.from("watchlist").insert({ user_id: user.id, ...item });
       if (error) alert("관심종목 저장 실패: " + error.message);
     } else {
       alert("로그인하지 않아서 관심종목이 저장되지 않습니다.");
@@ -645,10 +645,10 @@ async function init() {
   await refreshQuotes();
   await loadHistory(selectedSymbol);
   renderAll();
-  if (supabase) {
+  if (supabaseClient) {
     await loadSession();
     renderAll();
-    supabase.auth.onAuthStateChange(async (_event, session) => {
+    supabaseClient.auth.onAuthStateChange(async (_event, session) => {
       user = session?.user || null;
       if (user) { await loadHoldings(); await loadWatchlist(); }
       else { holdings = []; watchlist = []; }
