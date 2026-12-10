@@ -5,7 +5,7 @@
  * 무료 시세는 지연될 수 있습니다. 실시간이라고 표시하지 않습니다.
  */
 const CONFIG = {
-  SUPABASE_URL: "Supabase Project URL",
+  SUPABASE_URL: "https://zhjevixoturrahycskmo.supabase.co",
   SUPABASE_ANON_KEY: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InpoamV2aXhvdHVycmFoeWNza21vIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY4OTI3NTksImV4cCI6MjExMjQ2ODc1OX0.w68dNhRdYixoIWrx8GtaN1S0GXAifVMwwHp6jKTr1SA",
 };
 
