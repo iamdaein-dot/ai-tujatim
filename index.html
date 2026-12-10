@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>AI 투자팀 - 각자 포트폴리오, 12명 전문가 판정</title>
+  <meta name="description" content="로그인해서 자기 포트폴리오를 저장하고, 실제 시세와 12명 전문가의 매수·보유·관망·매도 판정을 확인하는 웹사이트." />
+  <link rel="stylesheet" href="./styles.css" />
+  <!-- Supabase JS 클라이언트 (CDN) -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+  <div class="wrap">
+    <header class="topbar">
+      <div>
+        <h1>AI 투자팀</h1>
+        <p class="lede">각자 로그인해서 자기 포트폴리오를 저장하고, 실제 시세로 12명 전문가의 판정을 확인하세요. 팔로워와 함께 쓰는 웹사이트입니다.</p>
+        <div>
+          <span id="priceBadge" class="badge demo">시세 확인 중…</span>
+          <span id="fxBadge" class="badge">환율 확인 중…</span>
+          <span id="asOfBadge" class="badge">기준시각 확인 중…</span>
+        </div>
+      </div>
+      <div class="card" style="margin:0; min-width:280px;">
+        <h2 style="font-size:15px;">로그인</h2>
+        <p id="authState" class="muted">로그인하면 자기 포트폴리오가 저장됩니다. 로그인하지 않아도 둘러볼 수 있습니다.</p>
+        <div id="authLoggedOut" class="authbox">
+          <input id="emailInput" type="email" placeholder="이메일 주소" autocomplete="email" />
+          <button id="magicBtn" class="btn">이메일로 로그인 링크 받기</button>
+          <button id="googleBtn" class="btn ghost">구글로 로그인</button>
+        </div>
+        <div id="authLoggedIn" class="hidden">
+          <p id="userEmail" class="muted"></p>
+          <button id="logoutBtn" class="btn ghost">로그아웃</button>
+        </div>
+        <p id="authMsg" class="small"></p>
+        <p class="small">Supabase 설정이 아직 안 됐다면, 이 화면은 둘러보기만 됩니다. README 1단계를 따라 설정해 주세요.</p>
+      </div>
+    </header>
+
+    <section class="card">
+      <h2>내 포트폴리오</h2>
+      <p id="saveHint" class="muted">로그인하면 저장됩니다. 로그인하지 않으면 저장되지 않습니다.</p>
+      <div class="grid2">
+        <div class="stat"><div class="label">총 평가금액</div><div class="value" id="totalValue">—</div><div class="small" id="totalCost">—</div></div>
+        <div class="stat"><div class="label">손익</div><div class="value" id="totalPl">—</div><div class="small" id="totalPlPct">—</div></div>
+      </div>
+
+      <h3>보유종목 추가</h3>
+      <form id="addForm">
+        <label for="stockSelect">종목 선택</label>
+        <select id="stockSelect"></select>
+        <div class="grid2">
+          <div><label for="qtyInput">수량</label><input id="qtyInput" type="number" min="0.0001" step="any" placeholder="예: 10" required /></div>
+          <div><label for="avgInput">평균 매수가 (원 또는 달러)</label><input id="avgInput" type="number" min="0" step="any" placeholder="예: 68000" required /></div>
+        </div>
+        <div class="row" style="margin-top:10px;">
+          <button class="btn" type="submit">포트폴리오에 추가</button>
+          <button id="clearAllBtn" class="btn danger" type="button">전부 지우기</button>
+          <button id="sampleBtn" class="btn ghost" type="button">예시로 둘러보기</button>
+        </div>
+        <p class="small">전부 지우면 빈 상태 그대로 유지됩니다. 예시 종목으로 다시 채우지 않습니다.</p>
+      </form>
+
+      <h3>티커 직접 조회</h3>
+      <div class="row">
+        <input id="tickerInput" placeholder="예: NVDA, 005930, TSLA" style="max-width:260px;" />
+        <button id="tickerBtn" class="btn ghost" type="button">조회해서 추가하기</button>
+      </div>
+      <p id="tickerMsg" class="small"></p>
+
+      <div style="overflow-x:auto; margin-top:12px;">
+        <table>
+          <thead><tr><th>종목</th><th>현재가</th><th>수량 · 평단</th><th>평가금액 · 손익</th><th>비중</th><th></th></tr></thead>
+          <tbody id="holdingsBody"></tbody>
+        </table>
+      </div>
+      <p id="emptyMsg" class="muted">아직 보유 종목이 없습니다. 위에서 종목을 추가해 보세요.</p>
+    </section>
+
+    <section class="card">
+      <h2>관심종목</h2>
+      <p class="muted">별표로 관심종목을 저장해 두세요. 로그인해야 저장됩니다.</p>
+      <div id="watchlistBox" class="row"></div>
+      <p id="watchEmpty" class="muted">관심종목이 없습니다.</p>
+    </section>
+
+    <section class="card">
+      <h2>종목 찾기 · 40개 카탈로그</h2>
+      <input id="searchInput" placeholder="종목 이름이나 티커로 검색 — 예: 삼성, NVDA" />
+      <div id="catalogBox" class="catalog" style="margin-top:10px;"></div>
+      <p class="small">카탈로그 외 종목은 위 티커 직접 조회로 추가할 수 있습니다.</p>
+    </section>
+
+    <section class="card">
+      <h2 id="detailTitle">종목 상세</h2>
+      <p id="detailMeta" class="muted">종목을 선택하면 60일 차트와 분석이 나옵니다.</p>
+      <div class="row">
+        <button id="watchToggleBtn" class="btn ghost" type="button">관심종목에 추가</button>
+      </div>
+      <div id="chartBox">
+        <svg id="chartSvg" width="100%" height="180" viewBox="0 0 600 180" preserveAspectRatio="none" role="img" aria-label="60일 주가 차트"></svg>
+        <p id="chartNote" class="small"></p>
+      </div>
+      <div class="tabs" id="detailTabs">
+        <button data-tab="chart" class="active" type="button">차트 분석</button>
+        <button data-tab="company" type="button">기업정보</button>
+        <button data-tab="finance" type="button">재무</button>
+        <button data-tab="news" type="button">뉴스</button>
+      </div>
+      <div id="tabBody"></div>
+      <h3>분야별 분석 (5개)</h3>
+      <div id="fieldBox"></div>
+    </section>
+
+    <section class="card">
+      <h2>12명 전문가 판정</h2>
+      <p class="muted">각 전문가는 투자 철학을 본뜬 AI 캐릭터입니다. 실제 인물이 아니며, 투자 권유가 아닙니다. 판정은 아래 실제 수치(PER·PBR·ROE·모멘텀 등)를 근거로 계산합니다.</p>
+      <div class="row">
+        <select id="verdictFilter" style="max-width:200px;">
+          <option value="all">전체 보기</option>
+          <option value="buy">매수만</option>
+          <option value="hold">보유만</option>
+          <option value="watch">관망만</option>
+          <option value="sell">매도만</option>
+        </select>
+        <select id="expertSort" style="max-width:200px;">
+          <option value="score">확신 점수순</option>
+          <option value="name">이름순</option>
+        </select>
+        <span id="verdictSummary" class="small"></span>
+      </div>
+      <div id="expertGrid" class="expert-grid" style="margin-top:12px;"></div>
+    </section>
+
+    <section class="notice">
+      <strong>꼭 읽어주세요.</strong><br />
+      전문가 12명은 각 투자 거장의 투자 철학을 본뜬 AI 캐릭터이며 실제 인물과 관계없습니다. 이 페이지의 판정과 분석은 투자 권유가 아닙니다. 시세는 무료 소스를 쓰므로 지연될 수 있고, 장 마감 시간이나 환율에 따라 표시가 달라질 수 있습니다. 투자 판단과 책임은 본인에게 있습니다.
+    </section>
+
+    <footer>
+      AI 투자팀 · Supabase 로그인 + Vercel 시세 함수로 동작합니다. 설정 방법은 README.md를 확인해 주세요.
+    </footer>
+  </div>
+
+  <script src="./app.js"></script>
+</body>
+</html>
